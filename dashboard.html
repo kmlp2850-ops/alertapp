@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg">
+<title>لوحة التحكم - البلاغات</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--gold:#b8935a;--cream:#f6efe0;--slate:#4b5563;--red:#9b1c4a;--ok:#2f855a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--cream);color:#222}
+#login{position:fixed;inset:0;z-index:2000;background:var(--cream);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+#login>*{width:min(340px,86vw)}
+input,select,textarea,button{font-family:inherit;font-size:15px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #d9c9a3;border-radius:10px;background:#fff}
+button{border:0;border-radius:10px;padding:10px 14px;cursor:pointer;background:var(--slate);color:#fff}
+button.gold{background:var(--gold)} button.red{background:var(--red)} button.ok{background:var(--ok)} button.ghost{background:#fff;color:var(--slate);border:1px solid #d9c9a3} button.sm{padding:5px 10px;font-size:13px}
+#wrap{display:flex;height:100%}
+#side{width:390px;max-width:44vw;display:flex;flex-direction:column;background:var(--cream);border-left:1px solid #e2d4b0;z-index:1000}
+#map{flex:1}
+header{background:var(--slate);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:18px} #conn{font-size:12px}
+#conn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#aaa;margin-left:5px} #conn.on i{background:#4ade80}
+.tabs{display:flex;background:#fff;border-bottom:1px solid #e2d4b0}
+.tabs button{flex:1;background:none;color:#9a7b45;border-radius:0;padding:12px 4px}
+.tabs button.on{color:var(--slate);font-weight:700;border-bottom:3px solid var(--gold)}
+.panel{display:none;flex:1;overflow:auto;padding:12px} .panel.on{display:block}
+.card{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;border-right:5px solid var(--gold)}
+.dev{display:flex;align-items:center;gap:8px;cursor:pointer}
+.dev .dot{width:11px;height:11px;border-radius:50%;background:#aaa;flex:none} .dev.on .dot{background:var(--ok)} .dev.stale .dot{background:#e6a700}
+.dev .n{flex:1} .dev small{color:#777;display:block}
+.pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;background:#eee;margin:2px 0 0 4px}
+.s-sent{background:#eee}.s-received{background:#dbeafe}.s-arrived{background:#d1fae5}.s-rejected{background:#fee2e2}
+label{display:block;margin:10px 0 4px;font-size:13px;color:#555}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:6px 12px;border-radius:16px;background:#fff;border:1px solid #d9c9a3;cursor:pointer;font-size:14px;user-select:none}
+.chip.sel{background:var(--slate);color:#fff;border-color:var(--slate)}
+.chip.off{opacity:.55}
+#pickinfo{font-size:13px;color:#555;background:#fff;border-radius:8px;padding:8px;margin-top:4px}
+#sosbar{position:fixed;top:0;left:0;right:0;z-index:3000;background:var(--red);color:#fff;padding:12px 20px;display:none;align-items:center;gap:14px;animation:bl 1s infinite}
+@keyframes bl{50%{background:#c0306a}}
+.pin{font-size:30px;line-height:1;filter:drop-shadow(0 2px 3px #0008)}
+.dv{display:flex;flex-direction:column;align-items:center;transform:translateX(-50%)}
+.dv b{background:#fff;border-radius:8px;padding:1px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 4px #0006;margin-bottom:2px}
+.dv i{width:16px;height:16px;border-radius:50%;background:var(--ok);border:3px solid #fff;box-shadow:0 0 0 2px #0004}
+.dv.stale i{background:#e6a700}.dv.off i{background:#888}
+.lyr{position:absolute;top:12px;left:12px;z-index:1000}
+@media(max-width:700px){#wrap{flex-direction:column-reverse}#side{width:100%;max-width:none;height:55%}#map{height:45%;flex:none}}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2 style="text-align:center;margin:0">لوحة التحكم</h2>
+  <input id="pass" type="password" placeholder="كلمة المرور" onkeydown="if(event.key==='Enter')login()">
+  <button class="gold" onclick="login()">دخول</button>
+  <div id="err" style="color:#b00020;text-align:center"></div>
+</div>
+<div id="sosbar"><b>🚨 نداء استغاثة</b><span id="sostxt" style="flex:1"></span><button class="ghost sm" onclick="gotoSos()">عرض على الخريطة</button><button class="ghost sm" onclick="$('#sosbar').style.display='none'">إغلاق</button></div>
+<div id="wrap">
+  <div id="side">
+    <header><h1>غرفة التحكم</h1><span id="conn"><i></i><span>غير متصل</span></span></header>
+    <div class="tabs"><button data-p="new" class="on">بلاغ جديد</button><button data-p="dev">الأجهزة <span id="cdev"></span></button><button data-p="alerts">البلاغات</button></div>
+
+    <div class="panel on" id="p-new">
+      <label>1) موقع البلاغ — انقر على الخريطة</label>
+      <div id="pickinfo">لم يتم تحديد موقع بعد</div>
+      <label>2) العنوان</label><input id="atitle" placeholder="مثال: حادث سير">
+      <label>التفاصيل</label><textarea id="amsg" rows="3" placeholder="وصف مختصر للبلاغ"></textarea>
+      <label>الأولوية</label>
+      <select id="aprio"><option value="normal">عادي</option><option value="urgent">عاجل</option><option value="critical">طارئ</option></select>
+      <label>3) المستلمون</label>
+      <div class="chips" id="chips"></div>
+      <div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap">
+        <button class="ghost sm" onclick="pickNearest()">الأقرب للموقع</button>
+        <button class="ghost sm" onclick="pickAll()">الكل</button>
+        <button class="ghost sm" onclick="pickNone()">مسح</button>
+      </div>
+      <button class="red" style="width:100%;margin-top:6px;padding:13px" onclick="sendAlert()">إرسال البلاغ</button>
+    </div>
+
+    <div class="panel" id="p-dev">
+      <div id="devs"></div>
+      <div class="card" style="border-color:#aaa;margin-top:14px">
+        <b>إضافة حساب</b>
+        <input id="nn" placeholder="الاسم" style="margin:6px 0"><input id="nc" placeholder="الرمز (للدخول من التطبيق)" style="margin-bottom:6px">
+        <button class="gold sm" onclick="addUser()">إضافة</button>
+      </div>
+    </div>
+    <div class="panel" id="p-alerts"><div id="alist"></div></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let token = sessionStorage.getItem('atok'), users = {}, alerts = [], markers = {}, pick = null, pickMarker = null, sosPos = null, sosMarker = null, selected = new Set(), es, map, alertMarkers = {};
+const PR = { normal: 'عادي', urgent: 'عاجل', critical: 'طارئ' };
+const ST = { sent: 'أُرسل', received: 'استلم', arrived: 'وصل', rejected: 'اعتذر' };
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(p, d) {
+  const r = await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(d || {}) });
+  if (r.status === 401) { sessionStorage.removeItem('atok'); location.reload(); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'خطأ'); return j;
+}
+async function login() {
+  try {
+    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass: $('#pass').value }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    token = j.token; sessionStorage.setItem('atok', token); start();
+  } catch (e) { $('#err').textContent = e.message; }
+}
+
+// ---------- الخريطة ----------
+const layers = {
+  street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' })
+};
+let cur = 'street';
+function initMap() {
+  map = L.map('map').setView([33.51, 36.29], 12); layers.street.addTo(map);
+  const b = L.control({ position: 'topleft' }); b.onAdd = () => { const d = L.DomUtil.create('div', 'lyr'); d.style.position = 'static'; d.innerHTML = '<button class="ghost sm" style="box-shadow:0 1px 5px #0005">قمر صناعي / خريطة</button>'; d.onclick = e => { e.stopPropagation(); map.removeLayer(layers[cur]); cur = cur === 'street' ? 'sat' : 'street'; layers[cur].addTo(map); }; return d; }; b.addTo(map);
+  map.on('click', e => setPick(e.latlng.lat, e.latlng.lng));
+}
+function setPick(lat, lng) {
+  pick = { lat, lng };
+  if (!pickMarker) { pickMarker = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: '', html: '<div class="pin">📍</div>', iconSize: [30, 30], iconAnchor: [15, 30] }) }).addTo(map); pickMarker.on('dragend', () => { const p = pickMarker.getLatLng(); setPick(p.lat, p.lng); }); }
+  else pickMarker.setLatLng([lat, lng]);
+  $('#pickinfo').textContent = `الموقع: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+function devIcon(u) { const st = u.online ? (fresh(u) ? '' : 'stale') : 'off'; return L.divIcon({ className: '', html: `<div class="dv ${st}"><b>${esc(u.name)}</b><i></i></div>`, iconSize: [0, 0], iconAnchor: [0, 30] }); }
+const fresh = u => u.loc && Date.now() - u.loc.ts < 60000;
+function dist(a, b) { const R = 6371000, r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng), h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+const fmtD = m => m >= 1000 ? (m / 1000).toFixed(1) + ' كم' : Math.round(m) + ' م';
+function ago(ts) { const s = (Date.now() - ts) / 1000; return s < 15 ? 'الآن' : s < 60 ? 'قبل ' + Math.round(s) + ' ث' : s < 3600 ? 'قبل ' + Math.round(s / 60) + ' د' : 'قبل ' + Math.round(s / 3600) + ' س'; }
+
+// ---------- عرض ----------
+function renderMarkers() {
+  Object.keys(markers).forEach(id => { if (!users[id]) { map.removeLayer(markers[id]); delete markers[id]; } });
+  Object.values(users).forEach(u => {
+    if (!u.loc) return; const ll = [u.loc.lat, u.loc.lng];
+    if (!markers[u.id]) { markers[u.id] = L.marker(ll, { icon: devIcon(u) }).addTo(map); markers[u.id].on('click', () => { selected.clear(); selected.add(u.id); tab('new'); renderChips(); }); }
+    else { markers[u.id].setLatLng(ll); markers[u.id].setIcon(devIcon(u)); }
+  });
+}
+function renderDevs() {
+  const arr = Object.values(users).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name, 'ar'));
+  $('#cdev').textContent = '(' + arr.filter(u => u.online).length + '/' + arr.length + ')';
+  $('#devs').innerHTML = arr.map(u => `<div class="card"><div class="dev ${u.online ? (fresh(u) ? 'on' : 'stale') : ''}" onclick="focusUser('${u.id}')"><span class="dot"></span><div class="n"><b>${esc(u.name)}</b><small>${u.online ? 'متصل' : 'غير متصل'}${u.loc ? ' · آخر موقع ' + ago(u.loc.ts) : ' · بلا موقع'}</small></div><button class="ghost sm" onclick="event.stopPropagation();selected=new Set(['${u.id}']);tab('new');renderChips()">بلاغ</button><button class="ghost sm" onclick="event.stopPropagation();delUser('${u.id}')">✕</button></div></div>`).join('') || '<p>لا توجد أجهزة</p>';
+}
+function renderChips() {
+  $('#chips').innerHTML = Object.values(users).map(u => `<span class="chip ${selected.has(u.id) ? 'sel' : ''} ${u.online ? '' : 'off'}" onclick="toggleSel('${u.id}')">${u.online ? '● ' : ''}${esc(u.name)}</span>`).join('');
+}
+function renderAlerts() {
+  const list = [...alerts].reverse();
+  $('#alist').innerHTML = list.map(a => `<div class="card" style="border-color:${a.cancelled ? '#aaa' : a.priority === 'critical' ? '#c0392b' : a.priority === 'urgent' ? '#e67e22' : '#b8935a'}">
+    <b>${esc(a.title)}</b> <span class="pill">${PR[a.priority]}</span>${a.cancelled ? '<span class="pill">ملغي</span>' : ''}<br><small style="color:#777">${new Date(a.ts).toLocaleString('ar')}</small>
+    <div>${Object.entries(a.targets).map(([id, t]) => `<span class="pill s-${t.status}">${esc(users[id]?.name || '؟')}: ${ST[t.status]}</span>`).join('')}</div>
+    <div style="margin-top:6px;display:flex;gap:6px"><button class="ghost sm" onclick="map.setView([${a.lat},${a.lng}],16)">عرض</button>${a.cancelled ? '' : `<button class="ghost sm" onclick="cancelAlert('${a.id}')">إلغاء</button>`}</div></div>`).join('') || '<p>لا توجد بلاغات</p>';
+  Object.values(alertMarkers).forEach(m => map.removeLayer(m)); alertMarkers = {};
+  alerts.filter(a => !a.cancelled && Object.values(a.targets).some(t => t.status !== 'arrived' && t.status !== 'rejected')).forEach(a => {
+    alertMarkers[a.id] = L.circle([a.lat, a.lng], { radius: 40, color: '#c0392b', fillOpacity: .25 }).bindTooltip(esc(a.title)).addTo(map);
+  });
+}
+function renderAll() { renderDevs(); renderChips(); renderMarkers(); renderAlerts(); }
+
+// ---------- أفعال ----------
+function tab(p) { document.querySelectorAll('.panel').forEach(e => e.classList.toggle('on', e.id === 'p-' + p)); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.p));
+function toggleSel(id) { selected.has(id) ? selected.delete(id) : selected.add(id); renderChips(); }
+function pickAll() { Object.keys(users).forEach(i => selected.add(i)); renderChips(); }
+function pickNone() { selected.clear(); renderChips(); }
+function pickNearest() {
+  if (!pick) return alert('حدد موقع البلاغ على الخريطة أولاً');
+  const c = Object.values(users).filter(u => u.online && u.loc).map(u => ({ u, d: dist(u.loc, pick) })).sort((a, b) => a.d - b.d)[0];
+  if (!c) return alert('لا يوجد جهاز متصل بموقع معروف');
+  selected = new Set([c.u.id]); renderChips(); alertTemp(`الأقرب: ${c.u.name} (${fmtD(c.d)})`);
+}
+function alertTemp(m) { $('#pickinfo').textContent = m + ' — ' + `${pick.lat.toFixed(5)}, ${pick.lng.toFixed(5)}`; }
+function focusUser(id) { const u = users[id]; if (u?.loc) map.setView([u.loc.lat, u.loc.lng], 16); }
+async function sendAlert() {
+  try {
+    if (!pick) throw new Error('حدد موقع البلاغ على الخريطة');
+    if (!selected.size) throw new Error('اختر مستلماً واحداً على الأقل');
+    await api('/api/admin/alert', { to: [...selected], title: $('#atitle').value.trim() || 'بلاغ جديد', message: $('#amsg').value.trim(), priority: $('#aprio').value, lat: pick.lat, lng: pick.lng });
+    $('#atitle').value = ''; $('#amsg').value = ''; tab('alerts');
+  } catch (e) { alert(e.message); }
+}
+async function cancelAlert(id) { if (confirm('إلغاء هذا البلاغ؟')) api('/api/admin/cancel', { alertId: id }).catch(e => alert(e.message)); }
+async function addUser() { try { await api('/api/admin/user', { name: $('#nn').value, code: $('#nc').value }); $('#nn').value = $('#nc').value = ''; } catch (e) { alert(e.message); } }
+async function delUser(id) { if (confirm('حذف هذا الحساب؟')) api('/api/admin/user/delete', { id }).catch(e => alert(e.message)); }
+function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime; [0, .3, .6].forEach(d => { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 700; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(.15, t + d); g.gain.exponentialRampToValueAtTime(.001, t + d + .25); o.start(t + d); o.stop(t + d + .25); }); } catch {} }
+function gotoSos() { if (!sosPos) return; map.setView([sosPos.lat, sosPos.lng], 17); setPick(sosPos.lat, sosPos.lng); tab('new'); $('#atitle').value = 'استغاثة من ' + sosPos.name; }
+
+// ---------- الاتصال المباشر ----------
+function connect() {
+  es = new EventSource('/api/stream?token=' + token);
+  es.onopen = () => { $('#conn').classList.add('on'); $('#conn span').textContent = 'متصل'; };
+  es.onerror = () => { $('#conn').classList.remove('on'); $('#conn span').textContent = 'غير متصل'; if (es.readyState === 2) { sessionStorage.removeItem('atok'); location.reload(); } };
+  const setUsers = arr => { const nu = {}; arr.forEach(u => nu[u.id] = u); users = nu; };
+  es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); setUsers(d.users); alerts = d.alerts; renderAll(); const f = Object.values(users).find(u => u.loc); if (f && !pick) map.setView([f.loc.lat, f.loc.lng], 13); });
+  es.addEventListener('users', e => { const old = users; setUsers(JSON.parse(e.data)); renderAll(); });
+  es.addEventListener('presence', e => { const d = JSON.parse(e.data); if (users[d.id]) users[d.id].online = d.online; else return; renderDevs(); renderChips(); renderMarkers(); });
+  es.addEventListener('location', e => { const d = JSON.parse(e.data); if (!users[d.id]) return; users[d.id].loc = { lat: d.lat, lng: d.lng, acc: d.acc, ts: d.ts }; users[d.id].online = true; renderMarkers(); });
+  es.addEventListener('alert', e => { alerts.push(JSON.parse(e.data)); renderAlerts(); });
+  es.addEventListener('alert_update', e => { const a = JSON.parse(e.data), i = alerts.findIndex(x => x.id === a.id); if (i >= 0) alerts[i] = a; renderAlerts(); });
+  es.addEventListener('sos', e => { const d = JSON.parse(e.data); sosPos = d; $('#sostxt').textContent = `${d.name} يطلب النجدة`; $('#sosbar').style.display = 'flex'; beep(); if (sosMarker) map.removeLayer(sosMarker); sosMarker = L.circle([d.lat, d.lng], { radius: 60, color: '#9b1c4a', fillOpacity: .3 }).addTo(map); map.setView([d.lat, d.lng], 16); });
+}
+setInterval(() => { if (map) { renderDevs(); renderMarkers(); } }, 15000);
+
+function start() { $('#login').style.display = 'none'; initMap(); connect(); }
+if (token) start();
+</script>
+</body>
+</html>
