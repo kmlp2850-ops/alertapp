@@ -58,6 +58,10 @@ label{display:block;margin:12px 0 5px;font-size:13px;color:var(--mut)}
 .dv i{width:16px;height:16px;border-radius:50%;background:var(--ok);border:3px solid #fff;box-shadow:0 0 0 3px #30a46c66}
 .dv.stale i{background:#e6a700;box-shadow:0 0 0 3px #e6a70066}.dv.off i{background:#777;box-shadow:none}
 .leaflet-container{background:#111}
+.dk{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+.dv{position:relative}
+.ring{position:absolute;bottom:-14px;left:50%;width:44px;height:44px;margin-left:-22px;border-radius:50%;border:3px solid #e5484d;background:#e5484d55;animation:pr 1s infinite;pointer-events:none}
+@keyframes pr{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.6);opacity:.2}}
 </style>
 </head>
 <body>
@@ -70,7 +74,7 @@ label{display:block;margin:12px 0 5px;font-size:13px;color:var(--mut)}
 </div>
 
 <div id="top"><img src="/logo.svg" alt=""><b>نظام البلاغات</b><span class="pill" id="devpill">0 / 0 متصل</span><span class="pill" id="conn"><i></i><span>غير متصل</span></span></div>
-<div id="sosbar"><b>🚨 نداء استغاثة</b><span id="sostxt" style="flex:1"></span><button class="sm" onclick="gotoSos()">إرسال أقرب جهاز</button><button class="sm ghost" onclick="$('#sosbar').style.display='none'">إغلاق</button></div>
+<div id="sosbar"><b>🚨 نداء استغاثة</b><span id="sostxt" style="flex:1"></span><button class="sm" onclick="gotoSos()">إرسال أقرب جهاز</button><button class="sm ghost" onclick="stopSiren()">🔇 كتم</button><button class="sm ghost" onclick="$('#sosbar').style.display='none'">إغلاق</button></div>
 <div id="repbar"><b>📋 تقرير جديد</b><span id="reptxt" style="flex:1"></span><button class="sm gold" onclick="$('#repbar').style.display='none';openDrawer('alerts')">عرض</button><button class="sm ghost" onclick="$('#repbar').style.display='none'">إغلاق</button></div>
 <div id="pickbanner">انقر على الخريطة لتحديد موقع البلاغ</div>
 <div id="map"></div>
@@ -114,6 +118,28 @@ let token = sessionStorage.getItem('atok'), users = {}, alerts = [], markers = {
 const PR = { normal: 'عادي', urgent: 'عاجل', critical: 'طارئ' };
 const ST = { sent: 'أُرسل', received: 'استلم', arrived: 'وصل', rejected: 'اعتذر' };
 const OUT = { done: 'تمت المعالجة', need_support: 'يحتاج دعماً', nothing: 'لا يوجد شيء', false_alarm: 'بلاغ كاذب', other: 'أخرى' };
+
+let sirenUrl = null, sirenEl = null, sirenT = null;
+function buildSiren() {
+  if (sirenUrl) return sirenUrl;
+  const sr = 16000, n = sr * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, f = 1050 + 450 * Math.sin(2 * Math.PI * t / 1.5 - Math.PI / 2);
+    ph += 2 * Math.PI * f / sr;
+    const sq = Math.sin(ph) >= 0 ? 1 : -1, x = Math.max(-1, Math.min(1, 0.75 * sq + 0.5 * Math.sin(ph)));
+    v.setInt16(44 + i * 2, x * 32000, true);
+  }
+  sirenUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return sirenUrl;
+}
+function sirenElement() { if (!sirenEl) { sirenEl = new Audio(buildSiren()); sirenEl.loop = true; sirenEl.volume = 1; sirenEl.preload = 'auto'; } return sirenEl; }
+function unlockSiren() { try { const a = sirenElement(); if (a.dataset.u) return; a.dataset.u = 1; a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; a.dataset.u = ''; }); } catch {} }
+function playSiren(ms, onFail) { try { const a = sirenElement(); a.muted = false; a.volume = 1; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => onFail && onFail()); } catch { onFail && onFail(); } clearTimeout(sirenT); sirenT = setTimeout(stopSiren, ms); }
+function stopSiren() { clearTimeout(sirenT); try { if (sirenEl) { sirenEl.pause(); sirenEl.currentTime = 0; } } catch {} }
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function api(p, d) {
@@ -131,7 +157,7 @@ async function login() {
 
 // ---------- الخريطة ----------
 const layers = {
-  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }),
+  dark: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'dk', attribution: '© OpenStreetMap' }),
   sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' }),
   street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' })
 };
@@ -150,12 +176,27 @@ function setPick(lat, lng) {
   else pickMarker.setLatLng([lat, lng]);
   $('#pickinfo').textContent = `الموقع: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
-function devIcon(u) { const st = u.online ? (fresh(u) ? '' : 'stale') : 'off'; return L.divIcon({ className: '', html: `<div class="dv ${st}"><b>${esc(u.name)}</b><i></i></div>`, iconSize: [0, 0], iconAnchor: [0, 30] }); }
+function devIcon(u) { const st = u.online ? (fresh(u) ? '' : 'stale') : 'off'; return L.divIcon({ className: '', html: `<div class="dv ${st}"><b>${esc(u.name)}</b>${(helpUntil[u.id] || 0) > Date.now() ? '<span class="ring"></span>' : ''}<i></i></div>`, iconSize: [0, 0], iconAnchor: [0, 30] }); }
 const fresh = u => u.loc && Date.now() - u.loc.ts < 60000;
 function dist(a, b) { const R = 6371000, r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng), h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 const fmtD = m => m >= 1000 ? (m / 1000).toFixed(1) + ' كم' : Math.round(m) + ' م';
 const fmtMs = ms => { if (ms == null || ms < 0 || isNaN(ms)) return '—'; const s = Math.round(ms / 1000); return s < 60 ? s + ' ث' : Math.floor(s / 60) + ' د ' + (s % 60) + ' ث'; };
 function ago(ts) { const s = (Date.now() - ts) / 1000; return s < 15 ? 'الآن' : s < 60 ? 'قبل ' + Math.round(s) + ' ث' : s < 3600 ? 'قبل ' + Math.round(s / 60) + ' د' : 'قبل ' + Math.round(s / 3600) + ' س'; }
+const helpUntil = {}, helpTimers = {}; let adminCentered = false;
+function triggerHelp(d) {
+  sosPos = d; const isSos = d.type !== 'support';
+  $('#sostxt').textContent = `${isSos ? '🚨 استغاثة' : '🆘 طلب دعم'} — ${d.name}: ${d.reason || 'بلا سبب'}`;
+  $('#sosbar').style.display = 'flex';
+  const u = users[d.id];
+  if (u) {
+    if (d.lat != null) u.loc = { lat: d.lat, lng: d.lng, acc: null, ts: Date.now() };
+    helpUntil[d.id] = Date.now() + 60000; clearTimeout(helpTimers[d.id]);
+    helpTimers[d.id] = setTimeout(() => { delete helpUntil[d.id]; renderMarkers(); }, 60000);
+    renderMarkers();
+  }
+  playSiren(60000, () => beep(8));
+  if (d.lat != null) { adminCentered = true; map.setView([d.lat, d.lng], 16); }
+}
 let tt; function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#000;border:1px solid #d4af6a;color:#fff;padding:9px 18px;border-radius:20px;z-index:4000;font-size:14px'; document.body.appendChild(t); } t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 2200); }
 
 // ---------- اللوحة المنسدلة ----------
@@ -223,7 +264,7 @@ async function cancelAlert(id) { if (confirm('إلغاء هذا البلاغ؟')
 async function addUser() { try { await api('/api/admin/user', { name: $('#nn').value, code: $('#nc').value }); $('#nn').value = $('#nc').value = ''; } catch (e) { alert(e.message); } }
 async function delUser(id) { if (confirm('حذف هذا الحساب؟')) api('/api/admin/user/delete', { id }).catch(e => alert(e.message)); }
 let ac; function beep(n = 3) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume && ac.resume(); const t = ac.currentTime; for (let i = 0; i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 700; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(.15, t + i * .3); g.gain.exponentialRampToValueAtTime(.001, t + i * .3 + .25); o.start(t + i * .3); o.stop(t + i * .3 + .25); } } catch {} }
-document.addEventListener('click', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume && ac.resume(); } catch {} }, { once: true });
+document.addEventListener('click', () => { unlockSiren(); try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume && ac.resume(); } catch {} }, { once: true });
 function gotoSos() { if (!sosPos) return; closeDrawer(); setPick(sosPos.lat, sosPos.lng); selected.clear(); pickNearestFrom(sosPos); $('#atitle').value = 'استغاثة من ' + sosPos.name; openDrawer('new'); }
 function pickNearestFrom(p) { const c = Object.values(users).filter(u => u.online && u.loc && u.id !== p.id).map(u => ({ u, d: dist(u.loc, p) })).sort((a, b) => a.d - b.d)[0]; if (c) selected = new Set([c.u.id]); renderChips(); }
 
@@ -233,17 +274,17 @@ function connect() {
   es.onopen = () => { $('#conn').classList.add('on'); $('#conn span').textContent = 'متصل'; };
   es.onerror = () => { $('#conn').classList.remove('on'); $('#conn span').textContent = 'غير متصل'; if (es.readyState === 2) { sessionStorage.removeItem('atok'); location.reload(); } };
   const setUsers = arr => { const nu = {}; arr.forEach(u => nu[u.id] = u); users = nu; };
-  es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); setUsers(d.users); alerts = d.alerts; renderAll(); const f = Object.values(users).find(u => u.loc); if (f) map.setView([f.loc.lat, f.loc.lng], 13); });
+  es.addEventListener('snapshot', e => { const d = JSON.parse(e.data); setUsers(d.users); alerts = d.alerts; renderAll(); const f = Object.values(users).find(u => u.loc); if (f && !adminCentered) map.setView([f.loc.lat, f.loc.lng], 13); });
   es.addEventListener('users', e => { setUsers(JSON.parse(e.data)); renderAll(); });
   es.addEventListener('presence', e => { const d = JSON.parse(e.data); if (!users[d.id]) return; users[d.id].online = d.online; renderDevs(); renderChips(); renderMarkers(); });
   es.addEventListener('location', e => { const d = JSON.parse(e.data); if (!users[d.id]) return; users[d.id].loc = { lat: d.lat, lng: d.lng, acc: d.acc, ts: d.ts }; users[d.id].online = true; renderMarkers(); });
   es.addEventListener('alert', e => { alerts.push(JSON.parse(e.data)); renderAlerts(); });
   es.addEventListener('alert_update', e => { const a = JSON.parse(e.data), i = alerts.findIndex(x => x.id === a.id); if (i >= 0) alerts[i] = a; renderAlerts(); });
-  es.addEventListener('report', e => { const d = JSON.parse(e.data); $('#reptxt').textContent = `${d.name} — ${OUT[d.outcome] || ''}: ${d.title}`; $('#repbar').style.display = 'flex'; beep(2); });
-  es.addEventListener('sos', e => { const d = JSON.parse(e.data); sosPos = d; $('#sostxt').textContent = `${d.name} يطلب النجدة`; $('#sosbar').style.display = 'flex'; beep(6); if (sosMarker) map.removeLayer(sosMarker); sosMarker = L.circle([d.lat, d.lng], { radius: 60, color: '#e5484d', fillOpacity: .3 }).addTo(map); map.setView([d.lat, d.lng], 16); });
+  es.addEventListener('report', e => { const d = JSON.parse(e.data); $('#reptxt').textContent = `${d.name} — ${OUT[d.outcome] || ''}: ${d.title}`; $('#repbar').style.display = 'flex'; beep(2); if (d.outcome === 'need_support') { const u = users[d.userId]; triggerHelp({ id: d.userId, name: d.name, type: 'support', reason: 'طلب دعم بعد الوصول: ' + (d.notes || d.title), lat: u?.loc?.lat, lng: u?.loc?.lng }); } });
+  es.addEventListener('sos', e => triggerHelp(JSON.parse(e.data)));
 }
 setInterval(() => { if (map) { renderDevs(); renderMarkers(); } }, 15000);
-function start() { $('#login').style.display = 'none'; initMap(); connect(); }
+function start() { $('#login').style.display = 'none'; initMap(); connect(); navigator.geolocation?.getCurrentPosition(p => { adminCentered = true; map.setView([p.coords.latitude, p.coords.longitude], 14); }, () => {}, { timeout: 8000, maximumAge: 60000 }); }
 if (token) start();
 </script>
 </body>

@@ -48,7 +48,7 @@ nav button b{font-size:21px;font-weight:400}nav button.on{background:var(--card2
 .item.urgent{border-right-color:#f59e0b}.item.critical{border-right-color:var(--red)}.item.cancelled{opacity:.45}
 .item h4{margin:0 0 4px}.item small{color:var(--mut)}
 .tag{display:inline-block;padding:2px 11px;border-radius:10px;background:var(--card2);font-size:12px;margin-top:7px;color:var(--gold)}
-#modal,#rmodal{position:fixed;inset:0;z-index:100;background:#000c;display:none;align-items:flex-end;overflow:auto}
+#modal,#rmodal,#smodal{position:fixed;inset:0;z-index:100;background:#000c;display:none;align-items:flex-end;overflow:auto}
 .box{background:var(--card);border:1px solid var(--line);width:100%;border-radius:26px 26px 0 0;padding:22px;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:up .25s;margin-top:auto}
 @keyframes up{from{transform:translateY(100%)}}
 .pr{display:inline-block;padding:3px 13px;border-radius:12px;color:#fff;font-size:13px;margin-bottom:8px}
@@ -64,6 +64,8 @@ body.alarm #modal .box{animation:up .25s,glow 1s infinite}
 .chip{padding:10px 14px;border-radius:20px;background:var(--card2);border:1px solid var(--line);font-size:14px;cursor:pointer}
 .chip.sel{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:700}
 .leaflet-container{background:#111}
+.dk{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+#sup{position:absolute;top:80px;right:12px;z-index:1000;width:58px;height:34px;border-radius:17px;background:#d97706;color:#fff;font-weight:700;padding:0;font-size:13px;box-shadow:0 3px 10px #000a}
 </style>
 </head>
 <body>
@@ -81,7 +83,8 @@ body.alarm #modal .box{animation:up .25s,glow 1s infinite}
   <div id="views">
     <div class="view on" id="v-map">
       <div id="map"></div>
-      <button id="sos" onclick="sos()">SOS</button>
+      <button id="sos" onclick="openHelp('sos')">SOS</button>
+      <button id="sup" onclick="openHelp('support')">دعم</button>
       <button class="fab" id="layer" onclick="toggleLayer()">▦</button>
       <button class="fab" id="locate" onclick="centerMe()">◎</button>
       <div id="card"></div>
@@ -91,7 +94,7 @@ body.alarm #modal .box{animation:up .25s,glow 1s infinite}
       <h2>الملف الشخصي</h2>
       <div class="item"><h4 id="myname"></h4><small>حساب مفعّل</small></div>
       <button class="gold" style="width:100%;margin-bottom:10px" onclick="askNotif()">تفعيل الإشعارات والصوت</button>
-      <button class="ghost" style="width:100%;margin-bottom:10px" onclick="startAlarm(4000)">تجربة التنبيه (4 ثوانٍ)</button>
+      <button class="ghost" style="width:100%;margin-bottom:10px" onclick="startAlarm(5000)">تجربة التنبيه (5 ثوانٍ)</button>
       <button class="ghost" style="width:100%" onclick="logout()">تسجيل الخروج</button>
     </div></div>
   </div>
@@ -104,6 +107,7 @@ body.alarm #modal .box{animation:up .25s,glow 1s infinite}
 
 <div id="modal"><div class="box" id="mbox"></div></div>
 <div id="rmodal"><div class="box" id="rbox"></div></div>
+<div id="smodal"><div class="box" id="sbox"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -132,7 +136,7 @@ function logout() { localStorage.removeItem('tok'); localStorage.removeItem('me'
 
 // ---------- الخريطة ----------
 const layers = {
-  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }),
+  dark: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'dk' }),
   sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
   street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })
 };
@@ -187,19 +191,44 @@ function connect() {
 function setConn(on) { $('#conn').classList.toggle('on', on); $('#conn span').textContent = on ? 'متصل' : 'غير متصل'; }
 
 // ---------- التنبيه: اهتزاز وصوت لمدة دقيقة ----------
+
+let sirenUrl = null, sirenEl = null, sirenT = null;
+function buildSiren() {
+  if (sirenUrl) return sirenUrl;
+  const sr = 16000, n = sr * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, f = 1050 + 450 * Math.sin(2 * Math.PI * t / 1.5 - Math.PI / 2);
+    ph += 2 * Math.PI * f / sr;
+    const sq = Math.sin(ph) >= 0 ? 1 : -1, x = Math.max(-1, Math.min(1, 0.75 * sq + 0.5 * Math.sin(ph)));
+    v.setInt16(44 + i * 2, x * 32000, true);
+  }
+  sirenUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return sirenUrl;
+}
+function sirenElement() { if (!sirenEl) { sirenEl = new Audio(buildSiren()); sirenEl.loop = true; sirenEl.volume = 1; sirenEl.preload = 'auto'; } return sirenEl; }
+function unlockSiren() { try { const a = sirenElement(); if (a.dataset.u) return; a.dataset.u = 1; a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; a.dataset.u = ''; }); } catch {} }
+function playSiren(ms, onFail) { try { const a = sirenElement(); a.muted = false; a.volume = 1; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => onFail && onFail()); } catch { onFail && onFail(); } clearTimeout(sirenT); sirenT = setTimeout(stopSiren, ms); }
+function stopSiren() { clearTimeout(sirenT); try { if (sirenEl) { sirenEl.pause(); sirenEl.currentTime = 0; } } catch {} }
+
 let audioCtx = null, alarmTimer = null, alarmEnd = 0;
-function unlockAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume && audioCtx.resume(); } catch {} }
+function unlockAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume && audioCtx.resume(); } catch {} unlockSiren(); }
 ['touchstart', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
 function pulse() {
   if (!audioCtx) return; const t = audioCtx.currentTime;
-  [0, .4, .8, 1.2].forEach((d, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'square'; o.frequency.value = i % 2 ? 1040 : 780; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.4, t + d); g.gain.exponentialRampToValueAtTime(.001, t + d + .32); o.start(t + d); o.stop(t + d + .34); });
+  [0, .4, .8, 1.2].forEach((d, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'square'; o.frequency.value = i % 2 ? 1040 : 780; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.9, t + d); g.gain.exponentialRampToValueAtTime(.001, t + d + .32); o.start(t + d); o.stop(t + d + .34); });
 }
 function startAlarm(ms = 60000) {
   stopAlarm(); unlockAudio(); alarmEnd = Date.now() + ms;
-  const tick = () => { if (Date.now() >= alarmEnd) return stopAlarm(); pulse(); if (navigator.vibrate) navigator.vibrate([700, 120, 700, 120, 700, 120, 700, 120, 700]); };
-  tick(); alarmTimer = setInterval(tick, 3300); document.body.classList.add('alarm');
+  let fallback = false;
+  playSiren(ms, () => { fallback = true; });
+  const tick = () => { if (Date.now() >= alarmEnd) return stopAlarm(); if (fallback) pulse(); if (navigator.vibrate) navigator.vibrate([900, 100, 900, 100, 900, 100, 900, 100, 900]); };
+  setTimeout(tick, 300); alarmTimer = setInterval(tick, 4700); document.body.classList.add('alarm');
 }
-function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; if (navigator.vibrate) navigator.vibrate(0); document.body.classList.remove('alarm'); }
+function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; stopSiren(); if (navigator.vibrate) navigator.vibrate(0); document.body.classList.remove('alarm'); }
 function notify(a) {
   if ('Notification' in window && Notification.permission === 'granted' && document.hidden)
     navigator.serviceWorker?.ready.then(r => r.showNotification('بلاغ: ' + a.title, { body: a.message, icon: '/icon.svg', requireInteraction: true, vibrate: [800, 200, 800, 200, 800, 200, 800, 200, 800], tag: a.id }));
@@ -298,10 +327,23 @@ async function sendReport() {
 }
 
 // ---------- SOS ----------
-function sos() {
+let helpType = 'sos', helpReason = null;
+const REASONS = { sos: ['خطر على حياتي', 'حادث', 'تعطل مركبة', 'اعتداء', 'أخرى'], support: ['أحتاج دعماً إضافياً', 'أحتاج إسعافاً', 'أحتاج معدات', 'الموقع خطر', 'أخرى'] };
+function openHelp(t) {
   if (!myPos) return toast('الموقع غير متاح بعد');
-  if (!confirm('إرسال نداء استغاثة إلى غرفة التحكم؟')) return;
-  api('/api/sos', { lat: myPos.lat, lng: myPos.lng }).then(() => toast('تم إرسال النداء')).catch(e => toast(e.message));
+  helpType = t; helpReason = null;
+  $('#sbox').innerHTML = `<h2 style="margin:0 0 4px">${t === 'sos' ? '🚨 نداء استغاثة' : '🆘 طلب دعم'}</h2><div style="color:var(--mut);font-size:14px">ما السبب؟ سيصل مع موقعك إلى غرفة التحكم</div>
+    <div class="chips" id="hch">${REASONS[t].map(r => `<span class="chip" onclick="pickReason(this)">${r}</span>`).join('')}</div>
+    <textarea id="hnotes" rows="3" placeholder="اكتب التفاصيل (اختياري إن اخترت سبباً)"></textarea>
+    <div class="row" style="margin-top:12px"><button class="ghost" onclick="$('#smodal').style.display='none'">إلغاء</button><button class="red" onclick="sendHelp()">إرسال</button></div>`;
+  $('#smodal').style.display = 'flex';
+}
+function pickReason(el) { helpReason = el.textContent; document.querySelectorAll('#hch .chip').forEach(c => c.classList.toggle('sel', c === el)); }
+async function sendHelp() {
+  const notes = $('#hnotes').value.trim(), reason = [helpReason, notes].filter(Boolean).join(' — ');
+  if (!reason) return toast('اختر السبب أو اكتبه أولاً');
+  try { await api('/api/sos', { lat: myPos.lat, lng: myPos.lng, type: helpType, reason }); $('#smodal').style.display = 'none'; toast('تم الإرسال ✔'); }
+  catch (e) { toast(e.message || 'تعذر الإرسال'); }
 }
 
 // ---------- أدوات ----------
@@ -314,6 +356,7 @@ function start() {
   $('#login').style.display = 'none'; $('#app').style.visibility = 'visible';
   $('#myname').textContent = me.name;
   initMap(); startGeo(); connect(); keepAwake();
+  navigator.geolocation?.getCurrentPosition(p => { if (!meMarker) map.setView([p.coords.latitude, p.coords.longitude], 16); }, () => {}, { timeout: 8000, maximumAge: 60000 });
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 if (token && me) start();

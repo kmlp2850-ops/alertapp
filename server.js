@@ -95,12 +95,14 @@ async function api(req, res, u, p) {
     t.report = { outcome: b.outcome, notes: String(b.notes || '').slice(0, 1000), distance: num(b.distance) ? b.distance : null, ts: Date.now() };
     save();
     toAdmins('alert_update', a);
-    toAdmins('report', { alertId: a.id, title: a.title, name: users[s.id].name, ...t.report });
+    toAdmins('report', { alertId: a.id, userId: s.id, title: a.title, name: users[s.id].name, ...t.report });
     return json(res, 200, { ok: true });
   }
   if (p === '/api/sos' && !admin) {
     if (!num(b.lat) || !num(b.lng)) return json(res, 400, { error: 'الموقع غير متاح' });
-    toAdmins('sos', { id: s.id, name: users[s.id].name, lat: b.lat, lng: b.lng, ts: Date.now() });
+    const reason = String(b.reason || '').trim().slice(0, 300);
+    if (!reason) return json(res, 400, { error: 'اكتب السبب أولاً' });
+    toAdmins('sos', { id: s.id, name: users[s.id].name, type: b.type === 'support' ? 'support' : 'sos', reason, lat: b.lat, lng: b.lng, ts: Date.now() });
     return json(res, 200, { ok: true });
   }
 
