@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 const PUB = fs.existsSync(path.join(__dirname, 'public')) ? path.join(__dirname, 'public') : __dirname;
-const STATIC = new Set(['app.html', 'dashboard.html', 'manifest.json', 'sw.js', 'icon.svg']);
+const STATIC = new Set(['app.html', 'dashboard.html', 'manifest.json', 'sw.js', 'icon.svg', 'logo.svg']);
 const DATA = path.join(__dirname, 'data.json');
 
 let users = {}, alerts = [], sessions = {};
@@ -23,7 +23,7 @@ const toAdmins = (ev, d) => adminStreams.forEach(r => send(r, ev, d));
 const toUser = (id, ev, d) => (userStreams.get(id) || []).forEach(r => send(r, ev, d));
 const online = id => (userStreams.get(id)?.size || 0) > 0;
 const publicUsers = () => Object.entries(users).map(([id, u]) => ({ id, name: u.name, online: online(id), loc: loc.get(id) || null }));
-const forUser = (a, id) => ({ id: a.id, title: a.title, message: a.message, priority: a.priority, lat: a.lat, lng: a.lng, ts: a.ts, status: a.targets[id]?.status, cancelled: a.cancelled });
+const forUser = (a, id) => ({ id: a.id, title: a.title, message: a.message, priority: a.priority, lat: a.lat, lng: a.lng, ts: a.ts, status: a.targets[id]?.status, receivedAt: a.targets[id]?.receivedAt, arrivedAt: a.targets[id]?.arrivedAt, reported: !!a.targets[id]?.report, cancelled: a.cancelled });
 const num = v => typeof v === 'number' && isFinite(v);
 
 setInterval(() => { adminStreams.forEach(r => r.write(': ping\n\n')); userStreams.forEach(s => s.forEach(r => r.write(': ping\n\n'))); }, 20000);
@@ -80,8 +80,22 @@ async function api(req, res, u, p) {
     const a = alerts.find(x => x.id === b.alertId);
     if (!a || !a.targets[s.id]) return json(res, 404, { error: 'not found' });
     if (!['received', 'arrived', 'rejected'].includes(b.status)) return json(res, 400, { error: 'bad' });
-    a.targets[s.id] = { status: b.status, at: Date.now() }; save();
+    const now = Date.now(), t = a.targets[s.id];
+    t.status = b.status; t.at = now;
+    if (b.status === 'received' && !t.receivedAt) t.receivedAt = now;
+    if (b.status === 'arrived' && !t.arrivedAt) t.arrivedAt = now;
+    save();
     toAdmins('alert_update', a);
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/report' && !admin) {
+    const a = alerts.find(x => x.id === b.alertId), t = a && a.targets[s.id];
+    if (!t) return json(res, 404, { error: 'not found' });
+    if (!['done', 'need_support', 'nothing', 'false_alarm', 'other'].includes(b.outcome)) return json(res, 400, { error: 'اختر حالة البلاغ' });
+    t.report = { outcome: b.outcome, notes: String(b.notes || '').slice(0, 1000), distance: num(b.distance) ? b.distance : null, ts: Date.now() };
+    save();
+    toAdmins('alert_update', a);
+    toAdmins('report', { alertId: a.id, title: a.title, name: users[s.id].name, ...t.report });
     return json(res, 200, { ok: true });
   }
   if (p === '/api/sos' && !admin) {

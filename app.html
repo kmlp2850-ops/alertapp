@@ -3,58 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#4b5563">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
 <title>البلاغات</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-:root{--gold:#b8935a;--cream:#f6efe0;--slate:#4b5563;--red:#9b1c4a;--ok:#2f855a}
+:root{--bg:#0a0a0b;--card:#151518;--card2:#1d1d21;--line:#2a2a30;--text:#ececec;--mut:#8f8f98;--gold:#d4af6a;--red:#e5484d;--ok:#30a46c;--blue:#3b82f6}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--cream);color:#222;overflow:hidden}
-#login{position:fixed;inset:0;z-index:50;background:var(--cream);display:flex;flex-direction:column;justify-content:center;gap:12px;padding:28px}
-#login img{width:84px;margin:0 auto}
-#login h1{text-align:center;margin:0 0 8px;color:var(--slate)}
-input,select{width:100%;padding:14px;border:1px solid #d9c9a3;border-radius:12px;font-size:16px;background:#fff;font-family:inherit}
-button{font-family:inherit;font-size:16px;border:0;border-radius:12px;padding:14px;cursor:pointer;background:var(--slate);color:#fff}
-button.gold{background:var(--gold)} button.ok{background:var(--ok)} button.ghost{background:#fff;color:var(--slate);border:1px solid #d9c9a3}
-#err{color:#b00020;text-align:center;min-height:20px}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+input,textarea{width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);outline:none}
+input:focus,textarea:focus{border-color:var(--gold)}
+button{border:0;border-radius:14px;padding:14px;cursor:pointer;background:var(--card2);color:var(--text)}
+button.gold{background:linear-gradient(135deg,#e6c987,#b8893c);color:#1a1405;font-weight:700}
+button.ok{background:var(--ok);color:#fff;font-weight:700} button.red{background:var(--red);color:#fff;font-weight:700}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.logo{width:56px;height:34px;display:block}
+#login{position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 50% 0,#1b1710,var(--bg) 60%);display:flex;flex-direction:column;justify-content:center;gap:12px;padding:30px}
+#login .big{width:130px;height:78px;margin:0 auto}
+#login h1{text-align:center;margin:0 0 10px;font-weight:600;letter-spacing:.5px}
+#err{color:#ff7b80;text-align:center;min-height:20px}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
+#top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:#000;border-bottom:1px solid var(--line);flex-shrink:0}
+#top b{font-size:16px;flex:1;letter-spacing:.3px}
+#conn{font-size:12px;color:var(--mut)} #conn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#666;margin-left:6px} #conn.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 #views{flex:1;position:relative;min-height:0}
-.view{position:absolute;inset:0;display:none;overflow:auto}
-.view.on{display:block}
-#map{position:absolute;inset:0}
-#sos{position:absolute;top:12px;right:12px;z-index:1000;width:58px;height:58px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;padding:0;box-shadow:0 2px 8px #0006;font-size:14px}
-.fab{position:absolute;z-index:1000;width:44px;height:44px;border-radius:12px;padding:0;background:#fff;color:var(--slate);box-shadow:0 2px 8px #0004;font-size:20px;left:12px}
-#locate{bottom:calc(var(--card-h,0px) + 14px)} #layer{top:12px}
-#conn{position:absolute;top:12px;left:64px;z-index:1000;background:#fff;border-radius:20px;padding:6px 12px;font-size:12px;box-shadow:0 2px 8px #0004}
-#conn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#999;margin-left:6px}
-#conn.on i{background:var(--ok)}
-#card{position:absolute;left:10px;right:10px;bottom:10px;z-index:1000;background:#fff;border-radius:18px;padding:14px;box-shadow:0 4px 18px #0005;display:none}
-#card h3{margin:0 0 4px} #card .meta{color:#555;font-size:14px;margin-bottom:10px}
-.row{display:flex;gap:8px} .row>*{flex:1}
-nav{display:flex;background:var(--cream);border-top:1px solid #e2d4b0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px}
-nav button{background:none;color:#9a7b45;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 4px;border-radius:14px}
-nav button b{font-size:22px;font-weight:400} nav button.on{background:var(--slate);color:#fff}
-nav{flex-shrink:0} nav button{flex:1}
-.pad{padding:16px}
-.item{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;border-right:5px solid var(--gold)}
-.item.urgent{border-color:#e67e22}.item.critical{border-color:#c0392b}.item.cancelled{opacity:.5}
-.item h4{margin:0 0 4px}.item small{color:#666}
-.tag{display:inline-block;padding:2px 10px;border-radius:10px;background:#eee;font-size:12px;margin-top:6px}
-#modal{position:fixed;inset:0;z-index:100;background:#000b;display:none;align-items:flex-end}
-#modal .box{background:#fff;width:100%;border-radius:24px 24px 0 0;padding:22px;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:up .25s}
+.view{position:absolute;inset:0;display:none;overflow:auto}.view.on{display:block}
+#map{position:absolute;inset:0;background:#111}
+.fab{position:absolute;z-index:1000;width:46px;height:46px;border-radius:14px;padding:0;background:rgba(10,10,11,.88);border:1px solid var(--line);color:var(--gold);font-size:20px;left:12px;backdrop-filter:blur(6px)}
+#layer{top:12px}#locate{bottom:calc(var(--card-h,0px) + 14px)}
+#sos{position:absolute;top:12px;right:12px;z-index:1000;width:58px;height:58px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;padding:0;box-shadow:0 0 0 4px #e5484d44,0 4px 14px #000a}
+#card{position:absolute;left:10px;right:10px;bottom:10px;z-index:1000;background:rgba(21,21,24,.97);border:1px solid var(--line);border-radius:20px;padding:14px;box-shadow:0 8px 26px #000c;display:none}
+#card h3{margin:0 0 4px}#card .meta{color:var(--mut);font-size:14px;margin-bottom:12px;line-height:1.7}
+.row{display:flex;gap:8px}.row>*{flex:1}
+nav{display:flex;background:#000;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;flex-shrink:0}
+nav button{flex:1;background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 4px;border-radius:14px}
+nav button b{font-size:21px;font-weight:400}nav button.on{background:var(--card2);color:var(--gold)}
+.pad{padding:16px}.pad h2{margin:0 0 14px;font-weight:600}
+.item{background:var(--card);border-radius:16px;padding:13px;margin-bottom:10px;border:1px solid var(--line);border-right:4px solid var(--gold)}
+.item.urgent{border-right-color:#f59e0b}.item.critical{border-right-color:var(--red)}.item.cancelled{opacity:.45}
+.item h4{margin:0 0 4px}.item small{color:var(--mut)}
+.tag{display:inline-block;padding:2px 11px;border-radius:10px;background:var(--card2);font-size:12px;margin-top:7px;color:var(--gold)}
+#modal,#rmodal{position:fixed;inset:0;z-index:100;background:#000c;display:none;align-items:flex-end;overflow:auto}
+.box{background:var(--card);border:1px solid var(--line);width:100%;border-radius:26px 26px 0 0;padding:22px;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:up .25s;margin-top:auto}
 @keyframes up{from{transform:translateY(100%)}}
-#modal .pr{display:inline-block;padding:3px 12px;border-radius:12px;color:#fff;font-size:13px;margin-bottom:8px}
-.pn{background:var(--gold)}.pu{background:#e67e22}.pc{background:#c0392b;animation:blink 1s infinite}
+.pr{display:inline-block;padding:3px 13px;border-radius:12px;color:#fff;font-size:13px;margin-bottom:8px}
+.pn{background:#8a6d33}.pu{background:#d97706}.pc{background:var(--red);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.5}}
-.me{width:18px;height:18px;border-radius:50%;background:#2979ff;border:3px solid #fff;box-shadow:0 0 0 6px #2979ff44}
-.dest{font-size:34px;line-height:1;filter:drop-shadow(0 2px 3px #0008)}
+body.alarm #modal .box{animation:up .25s,glow 1s infinite}
+@keyframes glow{50%{box-shadow:0 0 0 3px var(--red),0 0 40px var(--red)}}
+.me{width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 7px #3b82f655}
+.dest{font-size:34px;line-height:1;filter:drop-shadow(0 2px 3px #000)}
+.sum{background:var(--card2);border-radius:14px;padding:12px;margin:10px 0;font-size:14px;line-height:1.9;color:#cfcfd4}
+.sum b{color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.chip{padding:10px 14px;border-radius:20px;background:var(--card2);border:1px solid var(--line);font-size:14px;cursor:pointer}
+.chip.sel{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:700}
+.leaflet-container{background:#111}
 </style>
 </head>
 <body>
 <div id="login">
-  <img src="/icon.svg" alt="">
+  <img class="big" src="/logo.svg" alt="">
   <h1>تسجيل الدخول</h1>
   <input id="lname" placeholder="الاسم" autocomplete="username">
   <input id="lcode" placeholder="الرمز" type="password" inputmode="numeric" autocomplete="current-password">
@@ -63,20 +77,21 @@ nav{flex-shrink:0} nav button{flex:1}
 </div>
 
 <div id="app" style="visibility:hidden">
+  <div id="top"><img class="logo" src="/logo.svg" alt=""><b>نظام البلاغات</b><span id="conn"><i></i><span>غير متصل</span></span></div>
   <div id="views">
     <div class="view on" id="v-map">
       <div id="map"></div>
       <button id="sos" onclick="sos()">SOS</button>
       <button class="fab" id="layer" onclick="toggleLayer()">▦</button>
       <button class="fab" id="locate" onclick="centerMe()">◎</button>
-      <div id="conn"><i></i><span>غير متصل</span></div>
       <div id="card"></div>
     </div>
-    <div class="view" id="v-alerts"><div class="pad"><h2 style="margin-top:0">البلاغات</h2><div id="list"></div></div></div>
+    <div class="view" id="v-alerts"><div class="pad"><h2>البلاغات</h2><div id="list"></div></div></div>
     <div class="view" id="v-me"><div class="pad">
-      <h2 style="margin-top:0">الملف الشخصي</h2>
-      <div class="item"><h4 id="myname"></h4><small id="mystat"></small></div>
+      <h2>الملف الشخصي</h2>
+      <div class="item"><h4 id="myname"></h4><small>حساب مفعّل</small></div>
       <button class="gold" style="width:100%;margin-bottom:10px" onclick="askNotif()">تفعيل الإشعارات والصوت</button>
+      <button class="ghost" style="width:100%;margin-bottom:10px" onclick="startAlarm(4000)">تجربة التنبيه (4 ثوانٍ)</button>
       <button class="ghost" style="width:100%" onclick="logout()">تسجيل الخروج</button>
     </div></div>
   </div>
@@ -88,14 +103,16 @@ nav{flex-shrink:0} nav button{flex:1}
 </div>
 
 <div id="modal"><div class="box" id="mbox"></div></div>
+<div id="rmodal"><div class="box" id="rbox"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let token = localStorage.getItem('tok'), me = JSON.parse(localStorage.getItem('me') || 'null');
-let map, meMarker, destMarker, routeLine, es, myPos = null, alerts = [], active = null, lastSent = 0, lastSentPos = null, lastRoute = 0, routeInfo = null, followed = true, geoId = null;
+let map, meMarker, destMarker, routeLine, es, myPos = null, alerts = [], active = null, lastSent = 0, lastSentPos = null, lastRoute = 0, routeInfo = null, followed = true, wl = null;
 const PR = { normal: ['عادي', 'pn'], urgent: ['عاجل', 'pu'], critical: ['طارئ', 'pc'] };
 const ST = { sent: 'جديد', received: 'استلمت', arrived: 'وصلت', rejected: 'اعتذرت' };
+const OUT = { done: 'تمت المعالجة', need_support: 'يحتاج دعماً', nothing: 'لا يوجد شيء', false_alarm: 'بلاغ كاذب', other: 'أخرى' };
 
 async function api(path, data) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(data || {}) });
@@ -103,7 +120,7 @@ async function api(path, data) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'خطأ'); return j;
 }
 async function login() {
-  $('#err').textContent = '';
+  $('#err').textContent = ''; unlockAudio();
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('#lname').value, code: $('#lcode').value }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
@@ -115,11 +132,13 @@ function logout() { localStorage.removeItem('tok'); localStorage.removeItem('me'
 
 // ---------- الخريطة ----------
 const layers = {
-  street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
-  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' })
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }),
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
+  street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })
 };
-let curLayer = localStorage.getItem('layer') || 'street';
-function toggleLayer() { map.removeLayer(layers[curLayer]); curLayer = curLayer === 'street' ? 'sat' : 'street'; layers[curLayer].addTo(map); localStorage.setItem('layer', curLayer); }
+const order = ['dark', 'sat', 'street'];
+let curLayer = localStorage.getItem('layer'); if (!layers[curLayer]) curLayer = 'dark';
+function toggleLayer() { map.removeLayer(layers[curLayer]); curLayer = order[(order.indexOf(curLayer) + 1) % order.length]; layers[curLayer].addTo(map); localStorage.setItem('layer', curLayer); }
 function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: false }).setView([33.51, 36.29], 13);
   layers[curLayer].addTo(map);
@@ -130,7 +149,7 @@ function centerMe() { followed = true; if (myPos) map.setView([myPos.lat, myPos.
 // ---------- تحديد الموقع ----------
 function startGeo() {
   if (!navigator.geolocation) return toast('المتصفح لا يدعم تحديد الموقع');
-  geoId = navigator.geolocation.watchPosition(p => {
+  navigator.geolocation.watchPosition(p => {
     myPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
     const ll = [myPos.lat, myPos.lng];
     if (!meMarker) { meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18] }) }).addTo(map); map.setView(ll, 16); }
@@ -138,8 +157,7 @@ function startGeo() {
     if (followed && !active) map.panTo(ll, { animate: true });
     const now = Date.now();
     if (now - lastSent > 5000 && (!lastSentPos || dist(lastSentPos, myPos) > 5 || now - lastSent > 30000)) {
-      lastSent = now; lastSentPos = myPos;
-      api('/api/location', myPos).catch(() => {});
+      lastSent = now; lastSentPos = myPos; api('/api/location', myPos).catch(() => {});
     }
     if (active) onMove();
   }, e => toast(e.code === 1 ? 'اسمح للتطبيق بالوصول إلى الموقع' : 'تعذر تحديد الموقع'), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
@@ -148,6 +166,8 @@ function dist(a, b) { const R = 6371000, r = x => x * Math.PI / 180, dLat = r(b.
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 const fmtD = m => m >= 1000 ? (m / 1000).toFixed(1) + ' كم' : Math.round(m) + ' م';
 const fmtT = s => s < 60 ? 'أقل من دقيقة' : s < 3600 ? Math.round(s / 60) + ' دقيقة' : Math.floor(s / 3600) + ' س ' + Math.round(s % 3600 / 60) + ' د';
+const fmtMs = ms => { if (ms == null || ms < 0) return '—'; const s = Math.round(ms / 1000); return s < 60 ? s + ' ث' : Math.floor(s / 60) + ' د ' + (s % 60) + ' ث'; };
+const fmtClock = ts => ts ? new Date(ts).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) : '—';
 
 // ---------- الاتصال المباشر ----------
 function connect() {
@@ -155,58 +175,79 @@ function connect() {
   es = new EventSource('/api/stream?token=' + token);
   es.onopen = () => setConn(true);
   es.onerror = () => { setConn(false); if (es.readyState === 2) logout(); };
-  es.addEventListener('hello', e => { alerts = JSON.parse(e.data).alerts; renderList(); const p = alerts.find(a => a.status === 'sent' && !a.cancelled); if (p) showAlert(p); else if (!active) restoreActive(); });
+  es.addEventListener('hello', e => {
+    alerts = JSON.parse(e.data).alerts; renderList();
+    const p = alerts.find(a => a.status === 'sent' && !a.cancelled);
+    const need = alerts.find(a => a.status === 'arrived' && !a.reported && !a.cancelled);
+    if (p) showAlert(p); else if (need) showReport(need); else if (!active) restoreActive();
+  });
   es.addEventListener('alert', e => { const a = JSON.parse(e.data); alerts.push(a); renderList(); showAlert(a); notify(a); });
-  es.addEventListener('cancel', e => { const { id } = JSON.parse(e.data); const a = alerts.find(x => x.id === id); if (a) a.cancelled = true; renderList(); if (active?.id === id) { clearActive(); toast('تم إلغاء البلاغ'); } if ($('#modal').dataset.id === id) closeModal(); });
+  es.addEventListener('cancel', e => { const { id } = JSON.parse(e.data); const a = alerts.find(x => x.id === id); if (a) a.cancelled = true; renderList(); if (active?.id === id) { clearActive(); toast('تم إلغاء البلاغ'); } if ($('#modal').dataset.id === id) { closeModal(); stopAlarm(); } });
 }
 function setConn(on) { $('#conn').classList.toggle('on', on); $('#conn span').textContent = on ? 'متصل' : 'غير متصل'; }
 
-// ---------- البلاغات ----------
-function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime; [0, .25, .5].forEach(d => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(.3, t + d); g.gain.exponentialRampToValueAtTime(.001, t + d + .2); o.start(t + d); o.stop(t + d + .2); }); } catch {} }
-function notify(a) {
-  navigator.vibrate?.([300, 150, 300, 150, 600]);
-  if ('Notification' in window && Notification.permission === 'granted' && document.hidden)
-    navigator.serviceWorker?.ready.then(r => r.showNotification('بلاغ: ' + a.title, { body: a.message, icon: '/icon.svg', requireInteraction: true, vibrate: [300, 150, 300] }));
+// ---------- التنبيه: اهتزاز وصوت لمدة دقيقة ----------
+let audioCtx = null, alarmTimer = null, alarmEnd = 0;
+function unlockAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume && audioCtx.resume(); } catch {} }
+['touchstart', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
+function pulse() {
+  if (!audioCtx) return; const t = audioCtx.currentTime;
+  [0, .4, .8, 1.2].forEach((d, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'square'; o.frequency.value = i % 2 ? 1040 : 780; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.4, t + d); g.gain.exponentialRampToValueAtTime(.001, t + d + .32); o.start(t + d); o.stop(t + d + .34); });
 }
-function askNotif() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); beep(); }
+function startAlarm(ms = 60000) {
+  stopAlarm(); unlockAudio(); alarmEnd = Date.now() + ms;
+  const tick = () => { if (Date.now() >= alarmEnd) return stopAlarm(); pulse(); if (navigator.vibrate) navigator.vibrate([700, 120, 700, 120, 700, 120, 700, 120, 700]); };
+  tick(); alarmTimer = setInterval(tick, 3300); document.body.classList.add('alarm');
+}
+function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; if (navigator.vibrate) navigator.vibrate(0); document.body.classList.remove('alarm'); }
+function notify(a) {
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden)
+    navigator.serviceWorker?.ready.then(r => r.showNotification('بلاغ: ' + a.title, { body: a.message, icon: '/icon.svg', requireInteraction: true, vibrate: [800, 200, 800, 200, 800, 200, 800, 200, 800], tag: a.id }));
+}
+function askNotif() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); unlockAudio(); }
+async function keepAwake() { try { wl = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) keepAwake(); });
+
+// ---------- البلاغات ----------
 function showAlert(a) {
-  beep(); navigator.vibrate?.([300, 150, 300]);
+  startAlarm();
   const [lbl, cls] = PR[a.priority] || PR.normal, m = $('#modal');
   m.dataset.id = a.id;
   $('#mbox').innerHTML = `<span class="pr ${cls}">${lbl}</span><h2 style="margin:0 0 6px">${esc(a.title)}</h2>
-    <p style="color:#444;margin:0 0 6px">${esc(a.message) || 'لا توجد تفاصيل'}</p>
-    <p style="color:#777;font-size:14px;margin:0 0 16px">${myPos ? 'المسافة: ' + fmtD(dist(myPos, a)) : ''}</p>
+    <p style="color:#cfcfd4;margin:0 0 6px">${esc(a.message) || 'لا توجد تفاصيل'}</p>
+    <p style="color:var(--mut);font-size:14px;margin:0 0 14px">${myPos ? 'المسافة: ' + fmtD(dist(myPos, a)) : ''}</p>
+    <button class="ghost" style="width:100%;margin-bottom:8px" onclick="stopAlarm()">🔕 إيقاف الصوت والاهتزاز</button>
     <div class="row"><button class="ghost" onclick="reject('${a.id}')">اعتذار</button><button class="ok" onclick="accept('${a.id}')">استلمت · ابدأ التوجيه</button></div>`;
   m.style.display = 'flex';
 }
 function closeModal() { $('#modal').style.display = 'none'; }
-async function accept(id) { const a = alerts.find(x => x.id === id); if (!a) return; a.status = 'received'; closeModal(); renderList(); api('/api/ack', { alertId: id, status: 'received' }).catch(() => {}); setActive(a); }
-async function reject(id) { const a = alerts.find(x => x.id === id); if (a) a.status = 'rejected'; closeModal(); renderList(); api('/api/ack', { alertId: id, status: 'rejected' }).catch(() => {}); }
+async function accept(id) { const a = alerts.find(x => x.id === id); if (!a) return; stopAlarm(); a.status = 'received'; a.receivedAt = a.receivedAt || Date.now(); closeModal(); renderList(); api('/api/ack', { alertId: id, status: 'received' }).catch(() => {}); setActive(a); }
+async function reject(id) { const a = alerts.find(x => x.id === id); stopAlarm(); if (a) a.status = 'rejected'; closeModal(); renderList(); api('/api/ack', { alertId: id, status: 'rejected' }).catch(() => {}); }
 function restoreActive() { const a = alerts.find(x => x.status === 'received' && !x.cancelled); if (a) setActive(a); }
 function renderList() {
   const list = [...alerts].reverse();
-  $('#list').innerHTML = list.length ? list.map(a => `<div class="item ${a.priority} ${a.cancelled ? 'cancelled' : ''}" onclick="openAlert('${a.id}')"><h4>${esc(a.title)}</h4><small>${new Date(a.ts).toLocaleString('ar')}</small><br><span class="tag">${a.cancelled ? 'ملغي' : ST[a.status] || ''}</span></div>`).join('') : '<p style="color:#777">لا توجد بلاغات</p>';
+  $('#list').innerHTML = list.length ? list.map(a => `<div class="item ${a.priority} ${a.cancelled ? 'cancelled' : ''}" onclick="openAlert('${a.id}')"><h4>${esc(a.title)}</h4><small>${new Date(a.ts).toLocaleString('ar')}</small><br><span class="tag">${a.cancelled ? 'ملغي' : (ST[a.status] || '') + (a.status === 'arrived' && !a.reported ? ' · بانتظار التقرير' : a.reported ? ' · تم التقرير' : '')}</span></div>`).join('') : '<p style="color:var(--mut)">لا توجد بلاغات</p>';
   const n = alerts.filter(a => a.status === 'sent' && !a.cancelled).length; $('#badge').textContent = n ? '(' + n + ')' : '';
 }
-function openAlert(id) { const a = alerts.find(x => x.id === id); if (!a || a.cancelled) return; if (a.status === 'sent') showAlert(a); else if (a.status === 'received') { setActive(a); } }
+function openAlert(id) { const a = alerts.find(x => x.id === id); if (!a || a.cancelled) return; if (a.status === 'sent') showAlert(a); else if (a.status === 'received') setActive(a); else if (a.status === 'arrived' && !a.reported) showReport(a); }
 
 // ---------- التوجيه ----------
 function setActive(a) {
   active = a; switchView('map'); followed = false;
+  if (myPos && a.startDist == null) a.startDist = dist(myPos, a);
   if (destMarker) map.removeLayer(destMarker);
   destMarker = L.marker([a.lat, a.lng], { icon: L.divIcon({ className: '', html: '<div class="dest">📍</div>', iconSize: [34, 34], iconAnchor: [17, 34] }) }).addTo(map);
   routeInfo = null; lastRoute = 0; drawCard(); fetchRoute(true);
 }
 function clearActive() { active = null; if (destMarker) map.removeLayer(destMarker); if (routeLine) map.removeLayer(routeLine); destMarker = routeLine = null; $('#card').style.display = 'none'; document.documentElement.style.setProperty('--card-h', '0px'); }
 function onMove() {
-  if (dist(myPos, active) < 40 && active.status !== 'arrived') arrived();
-  if (Date.now() - lastRoute > 15000) fetchRoute(false);
-  else if (routeInfo === null || routeInfo.straight) drawCard();
+  if (active.startDist == null && myPos) active.startDist = dist(myPos, active);
+  if (dist(myPos, active) < 40 && active.status !== 'arrived') return arrived();
+  if (Date.now() - lastRoute > 15000) fetchRoute(false); else if (routeInfo === null || routeInfo.straight) drawCard();
 }
 async function fetchRoute(fit) {
   if (!active) return; if (!myPos) { drawCard(); setTimeout(() => active && fetchRoute(fit), 2000); return; }
-  lastRoute = Date.now();
-  const a = active;
+  lastRoute = Date.now(); const a = active;
   try {
     const u = `https://router.project-osrm.org/route/v1/driving/${myPos.lng},${myPos.lat};${a.lng},${a.lat}?overview=full&geometries=geojson`;
     const j = await (await fetch(u)).json(); const r = j.routes[0];
@@ -214,21 +255,47 @@ async function fetchRoute(fit) {
   } catch { routeInfo = { line: [[myPos.lat, myPos.lng], [a.lat, a.lng]], d: dist(myPos, a), t: null, straight: true }; }
   if (active !== a) return;
   if (routeLine) map.removeLayer(routeLine);
-  routeLine = L.polyline(routeInfo.line, { color: '#2979ff', weight: 6, opacity: .85, dashArray: routeInfo.straight ? '8 10' : null }).addTo(map);
-  if (fit) map.fitBounds(routeLine.getBounds(), { padding: [50, 50], paddingBottomRight: [50, 220] });
+  routeLine = L.polyline(routeInfo.line, { color: '#d4af6a', weight: 6, opacity: .9, dashArray: routeInfo.straight ? '8 10' : null }).addTo(map);
+  if (fit) map.fitBounds(routeLine.getBounds(), { padding: [50, 50], paddingBottomRight: [50, 240] });
   drawCard();
 }
 function drawCard() {
-  if (!active) return; const c = $('#card'); const a = active;
+  if (!active) return; const c = $('#card'), a = active;
   const d = routeInfo ? routeInfo.d : myPos ? dist(myPos, a) : null;
   c.innerHTML = `<h3>${esc(a.title)}</h3><div class="meta">${d != null ? '📏 ' + fmtD(d) : 'جاري تحديد موقعك…'}${routeInfo?.t ? ' · ⏱ ' + fmtT(routeInfo.t) : ''}${routeInfo?.straight ? ' · (خط مباشر)' : ''}<br>${esc(a.message)}</div>
     <div class="row" style="margin-bottom:8px"><button class="gold" onclick="openGoogle()">🧭 ملاحة Google</button><button class="ghost" onclick="fitRoute()">عرض المسار</button></div>
     <div class="row"><button class="ok" onclick="arrived()">وصلت</button><button class="ghost" onclick="clearActive()">إخفاء</button></div>`;
   c.style.display = 'block'; document.documentElement.style.setProperty('--card-h', c.offsetHeight + 'px');
 }
-function fitRoute() { if (routeLine) map.fitBounds(routeLine.getBounds(), { padding: [50, 50], paddingBottomRight: [50, 220] }); }
+function fitRoute() { if (routeLine) map.fitBounds(routeLine.getBounds(), { padding: [50, 50], paddingBottomRight: [50, 240] }); }
 function openGoogle() { window.open(`https://www.google.com/maps/dir/?api=1&destination=${active.lat},${active.lng}&travelmode=driving`, '_blank'); }
-function arrived() { if (!active) return; const a = active; a.status = 'arrived'; api('/api/ack', { alertId: a.id, status: 'arrived' }).catch(() => {}); renderList(); clearActive(); toast('تم تسجيل وصولك ✔'); }
+function arrived() {
+  if (!active) return; const a = active;
+  a.status = 'arrived'; a.arrivedAt = Date.now(); a.receivedAt = a.receivedAt || a.arrivedAt;
+  api('/api/ack', { alertId: a.id, status: 'arrived' }).catch(() => {});
+  navigator.vibrate?.([200, 100, 200]); renderList(); clearActive(); showReport(a);
+}
+
+// ---------- تقرير الحالة عند الوصول ----------
+let outcome = null, repAlert = null;
+function showReport(a) {
+  repAlert = a; outcome = null; stopAlarm();
+  $('#rbox').innerHTML = `<h2 style="margin:0 0 4px">✅ وصلت إلى الموقع</h2><div style="color:var(--mut);font-size:14px">${esc(a.title)}</div>
+    <div class="sum">وقت إرسال البلاغ: <b>${fmtClock(a.ts)}</b><br>زمن الاستجابة (حتى الاستلام): <b>${fmtMs(a.receivedAt - a.ts)}</b><br>زمن الوصول (من الاستلام): <b>${fmtMs(a.arrivedAt - a.receivedAt)}</b>${a.startDist != null ? '<br>المسافة المقطوعة تقريباً: <b>' + fmtD(a.startDist) + '</b>' : ''}</div>
+    <div style="margin:6px 0">ما حالة الموقع؟</div>
+    <div class="chips" id="outs">${Object.entries(OUT).map(([k, v]) => `<span class="chip" data-k="${k}" onclick="pickOut('${k}')">${v}</span>`).join('')}</div>
+    <textarea id="rnotes" rows="4" placeholder="ماذا حصل؟ اكتب تفاصيل ما شاهدته أو ما تم تنفيذه"></textarea>
+    <div class="row" style="margin-top:12px"><button class="ghost" onclick="$('#rmodal').style.display='none'">لاحقاً</button><button class="gold" onclick="sendReport()">إرسال التقرير</button></div>`;
+  $('#rmodal').style.display = 'flex';
+}
+function pickOut(k) { outcome = k; document.querySelectorAll('#outs .chip').forEach(c => c.classList.toggle('sel', c.dataset.k === k)); }
+async function sendReport() {
+  if (!outcome) return toast('اختر حالة الموقع أولاً');
+  try {
+    await api('/api/report', { alertId: repAlert.id, outcome, notes: $('#rnotes').value.trim(), distance: repAlert.startDist });
+    repAlert.reported = true; $('#rmodal').style.display = 'none'; renderList(); toast('تم إرسال التقرير ✔');
+  } catch (e) { toast(e.message || 'تعذر الإرسال'); }
+}
 
 // ---------- SOS ----------
 function sos() {
@@ -239,14 +306,14 @@ function sos() {
 
 // ---------- أدوات ----------
 function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-let tt; function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;top:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:20px;z-index:200;font-size:14px'; document.body.appendChild(t); } t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 3000); }
+let tt; function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;top:90px;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--gold);color:#fff;padding:10px 18px;border-radius:20px;z-index:300;font-size:14px'; document.body.appendChild(t); } t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 3000); }
 function switchView(v) { document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v)); document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); if (v === 'map') setTimeout(() => map.invalidateSize(), 50); }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchView(b.dataset.v));
 
 function start() {
   $('#login').style.display = 'none'; $('#app').style.visibility = 'visible';
-  $('#myname').textContent = me.name; $('#mystat').textContent = 'حساب مفعّل';
-  initMap(); startGeo(); connect();
+  $('#myname').textContent = me.name;
+  initMap(); startGeo(); connect(); keepAwake();
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 if (token && me) start();
